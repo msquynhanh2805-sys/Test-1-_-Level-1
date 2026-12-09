@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bài kiểm tra tiếng Trung – Ms. Quỳnh Anh – Hantalk</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600&family=Noto+Sans+SC:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f2f6f5;--card:#fff;--ink:#12343b;--line:#c5d5d3;--btn:#14616b;--on:#fff;--red:#b3261e;--py:#14616b;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1d21;--card:#162a2f;--ink:#e4efee;--line:#345056;--btn:#7cc6c9;--on:#08262b;--red:#ff9d95;--py:#7cc6c9;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Be Vietnam Pro","Noto Sans SC",sans-serif}
+header,footer{max-width:720px;margin:auto;padding:12px 16px;font-size:14px;letter-spacing:.02em}
+header{border-bottom:3px solid var(--red)}
+footer{text-align:center;opacity:.8}
+main{max-width:720px;margin:auto;padding:0 16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin:14px 0}
+h1{border-left:8px solid var(--red);padding-left:14px;line-height:1.3}
+h2{margin:22px 0 0;font-size:18px;color:var(--py)}
+input,textarea,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;max-width:100%}
+input:not([type=radio]),textarea{width:100%;margin:6px 0}
+button{cursor:pointer;margin:4px 4px 4px 0}
+.main{background:var(--btn);color:var(--on);border-color:var(--btn);font-weight:600}
+label.opt{display:block;padding:10px;border:1px solid var(--line);border-radius:8px;margin:6px 0}
+#bar{position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:2}
+progress{width:100%}
+.red{color:var(--red)}
+.zh{margin:6px 0;display:block}
+.zh .py{display:block;color:var(--py);font-size:19px;font-weight:600}
+.zh .hz{display:block;font-size:24px}
+pre{white-space:pre-wrap;font:inherit;margin:0}
+audio{width:100%;margin-top:6px}
+</style>
+</head>
+<body>
+<header><b>Ms. Quỳnh Anh – Hantalk</b></header>
+<main id="app"></main>
+<footer>© Ms. Quỳnh Anh – Hantalk</footer>
+<script>
+// DÁN URL WEB APP (kết thúc bằng /exec) VÀO GIỮA HAI DẤU NHÁY
+const API = 'https://script.google.com/macros/s/AKfycbyyuwkR5cTmWfqEZqFyJsqHu3uL3n-tT8vNrDVCy5xF2SnL0eElnsJaguZpcoL-zpqTOQ/exec';
+
+const exam = new URLSearchParams(location.search).get('de');
+const KEY = 'hantalk-' + exam;
+const app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let st = null, timer, sending = false, rec = null, uploading = 0;
+try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+
+async function call(body) {
+  if (!API) throw new Error('Chưa dán URL Web App vào index.html');
+  const r = await fetch(API, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(body)});
+  const d = await r.json();
+  if (d.error) throw new Error(d.error);
+  return d;
+}
+const zh = z => z ? `<span class="zh"><span class="py">${esc(z[1])}</span>${z[0] ? `<span class="hz">${esc(z[0])}</span>` : ''}</span>` : '';
+
+async function home() {
+  if (!exam) {
+    app.innerHTML = '<h1>Bài kiểm tra tiếng Trung</h1><section id="list">Đang tải danh sách…</section>';
+    try { list.innerHTML = (await call({action:'list'})).map(e => `<p><a href="?de=${esc(e.id)}"><b>${esc(e.title)}</b></a></p>`).join(''); }
+    catch (e) { list.textContent = e.message; }
+    return;
+  }
+  app.innerHTML = `<h1>Bài kiểm tra tiếng Trung</h1>
+  <section><ul><li id="info">Đang tải thông tin…</li><li>Gồm 4 phần: từ vựng, sắp xếp câu, dịch câu và nói.</li>
+  <li>Phần nói cần dùng micro, hãy cho phép trình duyệt truy cập micro.</li>
+  <li>Câu trả lời được tự động lưu trên máy này. Hết giờ, bài sẽ tự nộp.</li>
+  <li>Phần dịch và phần nói do giáo viên chấm.</li></ul>
+  <label>Họ và tên<input id="name" maxlength="80"></label>
+  <label>Mã học viên hoặc mã lớp (không bắt buộc)<input id="code" maxlength="40"></label>
+  <button class="main" id="go">Bắt đầu làm bài</button><p class="red" id="msg"></p></section>`;
+  call({action:'info', exam}).then(d => {
+    document.querySelector('h1').textContent = d.title;
+    info.textContent = `Thời gian: ${d.minutes} phút. Số câu: ${d.count}. Tổng điểm: ${d.points}.`;
+  }).catch(e => { info.textContent = e.message; });
+  go.onclick = async () => {
+    const name = document.getElementById('name').value.trim();
+    if (!name) { msg.textContent = 'Vui lòng nhập họ tên.'; return; }
+    go.disabled = true; msg.textContent = 'Đang tải đề…';
+    try {
+      const d = await call({action:'start', exam, name, code:code.value.trim()});
+      st = {...d, end:Date.now() + d.seconds * 1000, answers:{}};
+      save(); quiz();
+    } catch (e) { msg.textContent = e.message; go.disabled = false; }
+  };
+}
+
+function field(q) {
+  const a = st.answers[q.id];
+  if (q.type === 'one') return (q.say ? `<button data-play="${q.id}">🔊 Nghe</button>` : '') + q.options.map(o =>
+    `<label class="opt"><input type="radio" name="${q.id}" value="${esc(o)}" ${a === o ? 'checked' : ''}> ${esc(o)}</label>`).join('');
+  if (q.type === 'order') return `<p>Câu của bạn: <b>${esc((a || []).join(' '))}</b></p>` +
+    q.options.map(o => `<button data-q="${q.id}" data-w="${esc(o)}" ${(a || []).filter(w => w === o).length >= q.options.filter(w => w === o).length ? 'disabled' : ''}>${esc(o)}</button>`).join('') +
+    `<button data-q="${q.id}" data-clear="1">Xếp lại</button>`;
+  if (q.type === 'trans') return `<textarea rows="3" maxlength="1000" name="${q.id}" placeholder="Viết nghĩa tiếng Việt">${esc(a)}</textarea>`;
+  return q.prompts.map((p, i) => `<div>${i + 1}. ${zh([p[0], p[1]])}</div>`).join('') +
+    `<p><button class="main" data-rec="${q.id}">🎙 Ghi âm</button><button data-stop="${q.id}" disabled>Dừng</button></p>
+    <p id="s-${q.id}">${a ? 'Đã lưu bản ghi. Bạn có thể ghi lại.' : 'Chưa có bản ghi.'}</p><audio id="p-${q.id}" controls hidden></audio>`;
+}
+
+function quiz() {
+  let n = 0, last = '';
+  app.innerHTML = `<div id="bar"><b id="clock"></b> <span id="count"></span><progress id="prog" max="${st.questions.length}"></progress></div>` +
+    st.questions.map(q => {
+      const h = q.sec !== last ? `<h2>${esc(st.secs.find(s => s.id === q.sec).name)}</h2>` : '';
+      last = q.sec;
+      return `${h}<section><p><b>Câu ${++n} (${q.points} điểm).</b> ${esc(q.q)}</p>${zh(q.zh)}<div id="f-${q.id}">${field(q)}</div></section>`;
+    }).join('') +
+    `<section><div id="ask"><button class="main" id="send">Nộp bài</button></div><p class="red" id="msg"></p></section>`;
+  send.onclick = () => {
+    if (uploading) { msg.textContent = 'Đang lưu bản ghi âm, vui lòng đợi vài giây.'; return; }
+    ask.innerHTML = `<p>Còn ${st.questions.length - done()} câu chưa trả lời. Bạn chắc chắn muốn nộp?</p><button class="main" id="yes">Xác nhận nộp</button><button id="no">Làm tiếp</button>`;
+    yes.onclick = submit; no.onclick = quiz;
+  };
+  clearInterval(timer);
+  timer = setInterval(tick, 1000);
+  progress(); tick();
+}
+const done = () => st.questions.filter(q => { const a = st.answers[q.id]; return Array.isArray(a) ? a.length : a === true || (typeof a === 'string' && a.trim()); }).length;
+function progress() { prog.value = done(); count.textContent = `Đã làm ${done()}/${st.questions.length}`; }
+function tick() {
+  const s = Math.max(0, Math.ceil((st.end - Date.now()) / 1000));
+  const c = document.getElementById('clock');
+  if (c) c.textContent = `Còn ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  if (!s) { clearInterval(timer); submit(); }
+}
+
+app.addEventListener('input', e => {
+  const t = e.target;
+  if (!st?.questions || st.locked || !st.questions.some(q => q.id === t.name)) return;
+  st.answers[t.name] = t.value; save(); progress();
+});
+app.addEventListener('click', e => {
+  const d = e.target.dataset;
+  if (d.play) {
+    const q = st.questions.find(x => x.id === d.play);
+    const u = new SpeechSynthesisUtterance(q.say); u.lang = 'zh-CN'; u.rate = .8;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }
+  if (d.q && !st.locked) {
+    st.answers[d.q] = d.clear ? [] : [...(st.answers[d.q] || []), d.w];
+    save(); document.getElementById('f-' + d.q).innerHTML = field(st.questions.find(q => q.id === d.q)); progress();
+  }
+  if (d.rec) record(d.rec, e.target);
+  if (d.stop && rec) rec.stop();
+});
+
+async function record(qid, btn) {
+  if (rec || st.locked) return;
+  const status = document.getElementById('s-' + qid), stop = btn.parentElement.querySelector('[data-stop]');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    const mt = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+    const chunks = [], r = new MediaRecorder(stream, mt ? {mimeType:mt} : {});
+    rec = r;
+    r.ondataavailable = ev => chunks.push(ev.data);
+    r.onstop = () => {
+      clearTimeout(cut); stream.getTracks().forEach(t => t.stop()); rec = null; stop.disabled = true; btn.disabled = false;
+      upload(qid, new Blob(chunks, {type:r.mimeType}), status);
+    };
+    const cut = setTimeout(() => r.state === 'recording' && r.stop(), 180000);
+    r.start(); btn.disabled = true; stop.disabled = false; status.textContent = '● Đang ghi âm… (tối đa 3 phút)';
+  } catch (e) { status.textContent = 'Không dùng được micro. Hãy cho phép micro cho trang web này và thử lại.'; }
+}
+function upload(qid, blob, status) {
+  const au = document.getElementById('p-' + qid);
+  au.src = URL.createObjectURL(blob); au.hidden = false;
+  status.textContent = 'Đang lưu bản ghi…'; uploading++;
+  const fr = new FileReader();
+  fr.onload = async () => {
+    try {
+      await call({action:'audio', id:st.id, qid, mime:blob.type, data:fr.result.split(',')[1]});
+      st.answers[qid] = true; save(); progress(); status.textContent = 'Đã lưu bản ghi. Bạn có thể nghe lại hoặc ghi lại.';
+    } catch (e) { status.textContent = 'Chưa lưu được: ' + e.message + '. Hãy ghi lại.'; }
+    uploading--;
+  };
+  fr.readAsDataURL(blob);
+}
+
+async function submit() {
+  if (sending) return;
+  if (rec) rec.stop();
+  while (uploading) await new Promise(r => setTimeout(r, 500));
+  sending = true; st.locked = true; save(); clearInterval(timer);
+  app.querySelectorAll('input,textarea,select,button').forEach(x => x.disabled = true);
+  msg.textContent = 'Đang nộp bài…';
+  try { st.result = await call({action:'submit', id:st.id, answers:st.answers}); save(); result(); }
+  catch (e) {
+    msg.textContent = 'Chưa nộp được: ' + e.message + '. Câu trả lời vẫn được giữ. ';
+    const b = document.createElement('button'); b.textContent = 'Gửi lại'; b.onclick = submit; msg.append(b);
+  }
+  sending = false;
+}
+
+function result() {
+  const r = st.result, wait = r.status === 'Chờ giáo viên chấm';
+  app.innerHTML = `<h1>Kết quả</h1><section>
+  <p>Điểm tự động (từ vựng, sắp xếp câu): <b>${r.auto}</b></p>
+  <p>Điểm giáo viên chấm (dịch, nói): <b>${wait ? 'Chưa chấm' : r.teacher || 0}</b></p>
+  <p>Tổng điểm cuối cùng: <b>${wait ? 'Chưa có' : r.total}</b></p>
+  <p>Số câu tự động đúng: ${r.right}/${r.count}. Trạng thái: ${esc(r.status)}.</p>
+  ${r.teacherRows.map(t => `<p>Câu ${t.n}: ${t.score}/${t.max}. Nhận xét: ${esc(t.comment)}</p>`).join('')}
+  <button class="main" id="again">Cập nhật điểm</button><button id="fresh">Về trang đầu</button><p class="red" id="msg"></p></section>` +
+  r.detail.map(d => `<section><p><b>Câu ${d.n}.</b> ${esc(d.q)}</p><p class="${d.ok ? '' : 'red'}">${d.ok ? 'Đúng' : 'Sai'}</p>
+  <pre>Bạn trả lời: ${esc(d.yours)}</pre><pre>Đáp án đúng: ${esc(d.answer)}</pre></section>`).join('');
+  again.onclick = async () => {
+    try { st.result = await call({action:'result', id:st.id}); save(); result(); } catch (e) { msg.textContent = e.message; }
+  };
+  let sure = false;
+  fresh.onclick = () => {
+    if (!sure) { sure = true; msg.textContent = 'Máy này sẽ không còn xem lại được kết quả. Bấm lần nữa để tiếp tục.'; return; }
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    st = null; home();
+  };
+}
+
+if (st?.result) result();
+else if (st?.id) { quiz(); if (st.locked) submit(); }
+else home();
+</script>
+</body>
+</html>
